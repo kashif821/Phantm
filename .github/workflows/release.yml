@@ -1,0 +1,60 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Test before release
+        run: go test ./... -count=1
+      - name: Build release archives
+        env:
+          VERSION: ${{ github.ref_name }}
+          CGO_ENABLED: "0"
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          for target in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64 windows/arm64; do
+            GOOS=${target%/*}
+            GOARCH=${target#*/}
+            name="phantm_${VERSION}_${GOOS}_${GOARCH}"
+            stage="dist/${name}"
+            mkdir -p "${stage}"
+            binary=phantm
+            if [ "${GOOS}" = "windows" ]; then
+              binary=phantm.exe
+            fi
+            go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o "${stage}/${binary}" ./cmd/phantm
+            cp README.md LICENSE "${stage}/"
+            tar -C dist -czf "dist/${name}.tar.gz" "${name}"
+            rm -rf "${stage}"
+          done
+          (cd dist && sha256sum phantm_*.tar.gz > SHA256SUMS)
+          cat dist/SHA256SUMS
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view "${GITHUB_REF_NAME}" >/dev/null 2>&1; then
+            gh release upload "${GITHUB_REF_NAME}" dist/phantm_*.tar.gz dist/SHA256SUMS --clobber
+          else
+            gh release create "${GITHUB_REF_NAME}" dist/phantm_*.tar.gz dist/SHA256SUMS \
+              --title "Phantm ${GITHUB_REF_NAME}" \
+              --generate-notes \
+              --verify-tag
+          fi

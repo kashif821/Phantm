@@ -97,14 +97,24 @@ Windows on `amd64` and `arm64`.
 > review aid, not a replacement for a full SAST/DAST pipeline or a manual
 > security audit.
 
-## Try it
+## Install
 
 ```bash
-git clone https://github.com/kashif821/Phantm.git
-cd Phantm
-make demo      # offline end-to-end demo
-make build     # CGO_ENABLED=0 binary → ./phantm
+curl -fsSL https://raw.githubusercontent.com/kashif821/Phantm/main/install.sh | sh
 ```
+
+Detects Linux, macOS, or Windows (Git Bash/WSL), selects `amd64` or `arm64`,
+verifies the release checksum, and installs `phantm` into `/usr/local/bin`
+using `sudo` when needed.
+
+```bash
+phantm --version
+phantm scan .
+phantm report
+```
+
+Set `PHANTM_INSTALL_DIR` to install elsewhere or `PHANTM_VERSION` to choose a
+release tag.
 
 ## License
 

@@ -14,8 +14,8 @@ import (
 func newScanCommand(out, errOut io.Writer) *cobra.Command {
 	return &cobra.Command{
 		Use:   "scan [path]",
-		Short: "Scan a Go file or directory",
-		Long:  "Scan a file or directory inside the current workspace. Progress and findings are printed as plain text so the command is safe in CI.",
+		Short: "Scan a source file or directory",
+		Long:  "Scan a file or directory inside the current workspace for Go, JavaScript/TypeScript, Python, Java, Ruby, PHP, or C# risks. Progress and findings are printed as plain text so the command is safe in CI.",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			target := "."

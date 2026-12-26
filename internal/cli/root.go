@@ -17,8 +17,8 @@ var Version = "0.2.0-alpha"
 func NewRootCommand(out, errOut io.Writer) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:           "phantm",
-		Short:         "Security scanner for Go codebases",
-		Long:          "Phantm runs a three-tier audit: Go AST extraction, cached threat intelligence, and an OpenAI-compatible LLM review.",
+		Short:         "Security scanner for Go and polyglot codebases",
+		Long:          "Phantm runs a three-tier audit: language-aware risky-call extraction for Go, JavaScript/TypeScript, Python, Java, Ruby, PHP, and C#, cached threat intelligence, and an OpenAI-compatible LLM review.",
 		Version:       Version,
 		SilenceUsage:  true,
 		SilenceErrors: true,

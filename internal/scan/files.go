@@ -18,6 +18,22 @@ var skippedDirs = map[string]struct{}{
 
 // CollectGoFiles walks a directory and returns eligible Go source files.
 func CollectGoFiles(target string) ([]string, error) {
+	return collectFiles(target, func(path string) bool {
+		language, ok := policy.LanguageForPath(path)
+		return ok && language.ID == "go"
+	})
+}
+
+// CollectSourceFiles walks a directory and returns eligible source files for
+// every supported language.
+func CollectSourceFiles(target string) ([]string, error) {
+	return collectFiles(target, func(path string) bool {
+		_, ok := policy.LanguageForPath(path)
+		return ok
+	})
+}
+
+func collectFiles(target string, accept func(path string) bool) ([]string, error) {
 	var files []string
 	err := filepath.WalkDir(target, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
@@ -37,7 +53,7 @@ func CollectGoFiles(target string) ([]string, error) {
 		if entry.IsDir() {
 			return nil
 		}
-		if !strings.HasSuffix(entry.Name(), ".go") {
+		if !accept(path) {
 			return nil
 		}
 		rel, err := filepath.Rel(target, path)

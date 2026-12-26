@@ -75,12 +75,12 @@ func ResolveTarget(raw, workDir string) (TargetInfo, error) {
 	return TargetInfo{}, fmt.Errorf("%w: target is not a regular file or directory", ErrInvalidTarget)
 }
 
-// FilesForTarget returns eligible Go files for a validated target.
+// FilesForTarget returns eligible source files for a validated target.
 func FilesForTarget(target TargetInfo) ([]string, error) {
 	if target.IsDir {
-		return CollectGoFiles(target.Path)
+		return CollectSourceFiles(target.Path)
 	}
-	if filepath.Ext(target.Path) != ".go" {
+	if _, ok := policy.LanguageForPath(target.Path); !ok {
 		return nil, nil
 	}
 	if target.Size < policy.MinFileSize || target.Size > policy.MaxFileSize {

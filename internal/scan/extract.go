@@ -45,11 +45,17 @@ func ExtractRiskyBlocksChecked(filePath string) ([]Block, error) {
 	if err != nil {
 		return nil, fmt.Errorf("read source: %w", err)
 	}
+	if language, ok := policy.LanguageForPath(filePath); ok && language.ID != "go" {
+		return extractNonGoBlocks(filePath, source, language), nil
+	}
+	return extractGoBlocks(filePath, source), nil
+}
 
+func extractGoBlocks(filePath string, source []byte) []Block {
 	fset := token.NewFileSet()
 	tree, err := parser.ParseFile(fset, filePath, source, parser.SkipObjectResolution)
 	if err != nil {
-		return fallbackBlocks(string(source), filePath), nil
+		return fallbackBlocks(string(source), filePath)
 	}
 
 	aliases := importAliases(tree)
@@ -80,7 +86,7 @@ func ExtractRiskyBlocksChecked(filePath string) ([]Block, error) {
 		})
 		return true
 	})
-	return blocks, nil
+	return blocks
 }
 
 func importAliases(file *ast.File) map[string]string {

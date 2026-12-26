@@ -121,7 +121,7 @@ func Run(ctx context.Context, opts Options) (*Result, error) {
 		return nil, fmt.Errorf("collect files: %w", err)
 	}
 	if len(files) == 0 {
-		opts.Out.Warning("No scannable Go code found in %s", filepath.Base(target.Path))
+		opts.Out.Warning("No scannable Go code found in %s (or other supported source languages)", filepath.Base(target.Path))
 		return &Result{Target: target.Path, ExitCode: ExitClean}, nil
 	}
 	opts.Out.Info("Found %d valid file(s). Starting 3-tier audit...", len(files))

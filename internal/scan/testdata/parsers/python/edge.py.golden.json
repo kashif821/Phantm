@@ -1,0 +1,58 @@
+[
+  {
+    "line": 15,
+    "start_line": 15,
+    "end_line": 15,
+    "enclosing": "run",
+    "snippet": "os.system(cmd)"
+  },
+  {
+    "line": 16,
+    "start_line": 16,
+    "end_line": 16,
+    "enclosing": "run",
+    "snippet": "sp.run(cmd, shell=True)"
+  },
+  {
+    "line": 17,
+    "start_line": 17,
+    "end_line": 17,
+    "enclosing": "run",
+    "snippet": "shell_out(cmd)"
+  },
+  {
+    "line": 18,
+    "start_line": 18,
+    "end_line": 18,
+    "enclosing": "run",
+    "snippet": "fetch(url)"
+  },
+  {
+    "line": 19,
+    "start_line": 19,
+    "end_line": 19,
+    "enclosing": "run",
+    "snippet": "cursor.execute(\"select \" + cmd)"
+  },
+  {
+    "line": 20,
+    "start_line": 20,
+    "end_line": 20,
+    "enclosing": "run",
+    "snippet": "hashlib.md5(b\"x\")"
+  },
+  {
+    "line": 21,
+    "start_line": 21,
+    "end_line": 21,
+    "enclosing": "\u003clambda\u003e",
+    "snippet": "eval(x)"
+  },
+  {
+    "line": 22,
+    "start_line": 22,
+    "end_line": 22,
+    "enclosing": "run",
+    "snippet": "open(\"/etc/passwd\")"
+  }
+]

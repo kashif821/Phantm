@@ -1,0 +1,58 @@
+[
+  {
+    "line": 6,
+    "start_line": 6,
+    "end_line": 6,
+    "enclosing": "run",
+    "snippet": "system \"ls #{cmd}\""
+  },
+  {
+    "line": 7,
+    "start_line": 7,
+    "end_line": 7,
+    "enclosing": "run",
+    "snippet": "Kernel.exec(cmd)"
+  },
+  {
+    "line": 8,
+    "start_line": 8,
+    "end_line": 8,
+    "enclosing": "run",
+    "snippet": "`ls #{cmd}`"
+  },
+  {
+    "line": 9,
+    "start_line": 9,
+    "end_line": 9,
+    "enclosing": "run",
+    "snippet": "%x(ls #{cmd})"
+  },
+  {
+    "line": 10,
+    "start_line": 10,
+    "end_line": 10,
+    "enclosing": "run",
+    "snippet": "Digest::MD5.hexdigest(text)"
+  },
+  {
+    "line": 11,
+    "start_line": 11,
+    "end_line": 11,
+    "enclosing": "run",
+    "snippet": "eval(cmd)"
+  },
+  {
+    "line": 12,
+    "start_line": 12,
+    "end_line": 12,
+    "enclosing": "run",
+    "snippet": "File.delete(path)"
+  },
+  {
+    "line": 13,
+    "start_line": 13,
+    "end_line": 13,
+    "enclosing": "run",
+    "snippet": "IO.popen(cmd)"
+  }
+]

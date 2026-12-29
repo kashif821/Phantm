@@ -1,0 +1,58 @@
+[
+  {
+    "line": 9,
+    "start_line": 9,
+    "end_line": 9,
+    "enclosing": "run",
+    "snippet": "Runtime.getRuntime().exec(cmd)"
+  },
+  {
+    "line": 10,
+    "start_line": 10,
+    "end_line": 10,
+    "enclosing": "run",
+    "snippet": "new ProcessBuilder(\"sh\", \"-c\", cmd).start()"
+  },
+  {
+    "line": 11,
+    "start_line": 11,
+    "end_line": 11,
+    "enclosing": "run",
+    "snippet": "new ObjectInputStream(System.in).readObject()"
+  },
+  {
+    "line": 12,
+    "start_line": 12,
+    "end_line": 12,
+    "enclosing": "run",
+    "snippet": "stmt.executeQuery(cmd)"
+  },
+  {
+    "line": 14,
+    "start_line": 14,
+    "end_line": 14,
+    "enclosing": "run",
+    "snippet": "Cipher.getInstance(\"DES/ECB/PKCS5Padding\")"
+  },
+  {
+    "line": 16,
+    "start_line": 16,
+    "end_line": 16,
+    "enclosing": "run",
+    "snippet": "f.delete()"
+  },
+  {
+    "line": 17,
+    "start_line": 17,
+    "end_line": 17,
+    "enclosing": "run",
+    "snippet": "Files.delete(path)"
+  },
+  {
+    "line": 18,
+    "start_line": 18,
+    "end_line": 18,
+    "enclosing": "run",
+    "snippet": "getRuntime().exec(cmd)"
+  }
+]

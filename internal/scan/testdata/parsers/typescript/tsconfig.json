@@ -1,0 +1,10 @@
+{
+  // JSONC comments and trailing commas are accepted.
+  "compilerOptions": {
+    "baseUrl": ".",
+    "paths": {
+      "@cp": ["child_process"],
+      "@lib/*": ["src/lib/*"],
+    },
+  },
+}

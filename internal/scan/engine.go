@@ -13,6 +13,7 @@ import (
 	"github.com/kashif821/phantm/internal/config"
 	"github.com/kashif821/phantm/internal/intel"
 	"github.com/kashif821/phantm/internal/llm"
+	"github.com/kashif821/phantm/internal/policy"
 	"github.com/kashif821/phantm/internal/storage"
 	"github.com/kashif821/phantm/internal/ui"
 )
@@ -30,13 +31,18 @@ type Completer interface {
 }
 
 type Options struct {
-	Target     string
-	WorkDir    string
-	Store      *storage.Store
-	Settings   config.Settings
-	LLM        Completer
-	Out        *ui.Printer
-	MaxWorkers int
+	Target        string
+	WorkDir       string
+	Store         *storage.Store
+	Settings      config.Settings
+	LLM           Completer
+	Out           *ui.Printer
+	MaxWorkers    int
+	FileFilter    FileFilter
+	Rules         *policy.RuleBook
+	BaselinePath  string
+	FailOn        string
+	MinConfidence string
 }
 
 type FileAuditError struct {
@@ -55,6 +61,7 @@ type Result struct {
 	SnippetBytes         int
 	PromptBytes          int
 	LLMFailures          []FileAuditError
+	BaselineSuppressed   int
 	ExitCode             int
 }
 
@@ -80,6 +87,7 @@ func ExitCodeForError(err error) int {
 		errors.Is(err, storage.ErrUnauthorizedOwner):
 		return ExitSecurity
 	case errors.Is(err, ErrInvalidTarget),
+		errors.Is(err, ErrInvalidConfig),
 		errors.Is(err, llm.ErrMissingAPIKey),
 		errors.Is(err, llm.ErrMalformedModel),
 		errors.Is(err, llm.ErrUntrustedProvider):
@@ -108,6 +116,24 @@ func Run(ctx context.Context, opts Options) (*Result, error) {
 		opts.Out = &ui.Printer{}
 	}
 	workers := effectiveWorkers(opts.MaxWorkers)
+	failOn, err := NormalizeFailOn(opts.FailOn)
+	if err != nil {
+		return nil, err
+	}
+	minConfidence, err := NormalizeMinConfidence(opts.MinConfidence)
+	if err != nil {
+		return nil, err
+	}
+	if err := opts.FileFilter.Validate(); err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrInvalidConfig, err)
+	}
+	var baseline *Baseline
+	if opts.BaselinePath != "" {
+		baseline, err = LoadBaseline(opts.BaselinePath)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %v", ErrInvalidConfig, err)
+		}
+	}
 
 	target, err := ResolveTarget(opts.Target, opts.WorkDir)
 	if err != nil {
@@ -116,7 +142,7 @@ func Run(ctx context.Context, opts Options) (*Result, error) {
 	if target.IsDir {
 		opts.Out.Info("Indexing directory: %s/", filepath.Base(target.Path))
 	}
-	files, err := FilesForTarget(target)
+	files, err := FilesForTargetWithFilter(target, opts.FileFilter)
 	if err != nil {
 		return nil, fmt.Errorf("collect files: %w", err)
 	}
@@ -140,7 +166,7 @@ func Run(ctx context.Context, opts Options) (*Result, error) {
 	blocksByFile := make([][]Block, len(files))
 	extractErrs := make([]error, len(files))
 	runPool(len(files), workers, func(i int) {
-		blocksByFile[i], extractErrs[i] = ExtractRiskyBlocksChecked(files[i])
+		blocksByFile[i], extractErrs[i] = ExtractRiskyBlocksCheckedWithRules(files[i], opts.Rules)
 	})
 
 	var riskyFiles []riskyFile
@@ -239,11 +265,21 @@ func Run(ctx context.Context, opts Options) (*Result, error) {
 			opts.Out.Warning("LLM error for %s: %v", riskyFiles[i].rel, outcome.err)
 			continue
 		}
+		if baseline != nil {
+			for _, finding := range outcome.findings {
+				if baseline.Match(finding) {
+					result.BaselineSuppressed++
+					continue
+				}
+				result.Findings = append(result.Findings, finding)
+			}
+			continue
+		}
 		result.Findings = append(result.Findings, outcome.findings...)
 	}
 
 	result.ExitCode = ExitClean
-	if len(result.Findings) > 0 {
+	if HasFailingFinding(result.Findings, failOn, minConfidence) {
 		result.ExitCode = ExitFindings
 	} else if len(result.LLMFailures) > 0 {
 		result.ExitCode = ExitLLMFailure

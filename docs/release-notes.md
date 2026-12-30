@@ -1,10 +1,12 @@
 # Release notes
 
-## v2.0.1
+## v2.1.0
 
-Phantm v2.0.1 expands the scanner from Go-focused heuristics to a
-multi-language, policy-driven review tool while keeping the local-first,
-CGO-free single-binary install.
+Phantm v2.1.0 is the fresh, fully featured release that includes the
+multi-language tree-sitter scanner, policy-driven CI workflow, and prompt
+efficiency improvements in one installable tool. `install.sh` defaults to this
+release so `curl -fsSL https://raw.githubusercontent.com/kashif821/Phantm/main/install.sh | sh`
+installs v2.1.0.
 
 ### Highlights
 
@@ -30,11 +32,12 @@ CGO-free single-binary install.
 - **LLM efficiency**: snippet deduplication, token-budget prompt chunking,
   optional SQLite response cache keyed by model and snippet hash with TTL, and
   updated prompts requesting evidence citations and language-specific fixes.
-- **Polyglot demo and tests**: offline demo now covers nine files across all
-  eight supported languages, with per-language golden fixtures, parser edge
-  cases, fuzz coverage, and updated evaluation metrics.
-- **Installer/version fixes**: CLI fallback version updated from the stale
-  `0.2.0-alpha` to `2.0.1`, and `install.sh` defaults to `v2.0.1`.
+- **Polyglot demo and tests**: offline demo covers nine files across all eight
+  supported languages, with per-language golden fixtures, parser edge cases,
+  fuzz coverage, and updated evaluation metrics.
+- **Version and installer**: CLI fallback version is `2.1.0` and `install.sh`
+  defaults to `v2.1.0` so users receive this complete build, including the
+  SARIF/diff workflows and the offline polyglot demo.
 
 ### Upgrade notes
 
@@ -48,6 +51,14 @@ CGO-free single-binary install.
 
 ### Release assets
 
-GitHub release `v2.0.1` publishes `.tar.gz` archives for Linux, macOS, and
+GitHub release `v2.1.0` publishes `.tar.gz` archives for Linux, macOS, and
 Windows on `amd64` and `arm64`, plus `SHA256SUMS`. `install.sh` verifies the
 checksum before installing.
+
+## v2.0.1
+
+Initial multi-language source scanning release with the one-line cross-platform
+installer. It introduced JavaScript/TypeScript, Python, Java, Ruby, PHP, and C#
+extension support and the language-aware rule catalog; v2.1.0 supersedes it
+with AST-based parsers, project policy, CI output formats, diff mode, and LLM
+prompt budgeting/caching.

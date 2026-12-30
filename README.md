@@ -15,7 +15,7 @@ context, and sends only the relevant snippets to an LLM — less exposed code,
 smaller prompts, and findings you can revisit locally.
 
 Built as a Go rewrite of the original Python prototype: pure Go, no CGo, a
-single binary. Latest release: [v2.0.1](https://github.com/kashif821/Phantm/releases/tag/v2.0.1)
+single binary. Latest release: [v2.1.0](https://github.com/kashif821/Phantm/releases/tag/v2.1.0)
 ([release notes](docs/release-notes.md)).
 
 ## Why
@@ -200,7 +200,7 @@ curl -fsSL https://raw.githubusercontent.com/kashif821/Phantm/main/install.sh | 
 
 Detects Linux, macOS, or Windows (Git Bash/WSL), selects `amd64` or `arm64`,
 verifies the release checksum, and installs `phantm` into `/usr/local/bin`
-using `sudo` when needed. The installer defaults to `v2.0.1`.
+using `sudo` when needed. The installer defaults to `v2.1.0`, which includes the tree-sitter parsers, policy config, baselines, JSON/SARIF output, diff mode, and LLM prompt budgeting/caching.
 
 ```bash
 phantm --version

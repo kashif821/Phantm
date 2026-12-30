@@ -12,7 +12,7 @@ import (
 	"github.com/kashif821/phantm/internal/scan"
 )
 
-var Version = "2.0.1"
+var Version = "2.1.0"
 
 func NewRootCommand(out, errOut io.Writer) *cobra.Command {
 	cmd := &cobra.Command{

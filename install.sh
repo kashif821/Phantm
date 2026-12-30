@@ -5,7 +5,7 @@
 set -eu
 
 REPO="kashif821/Phantm"
-VERSION="${PHANTM_VERSION:-v2.0.1}"
+VERSION="${PHANTM_VERSION:-v2.1.0}"
 
 info() {
   printf '%s\n' "$*"

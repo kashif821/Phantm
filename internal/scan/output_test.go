@@ -64,7 +64,7 @@ func TestWriteSARIFOutput(t *testing.T) {
 		},
 	}
 	var out bytes.Buffer
-	if err := WriteSARIF(&out, result, "v2.0.1"); err != nil {
+	if err := WriteSARIF(&out, result, "v2.1.0"); err != nil {
 		t.Fatalf("WriteSARIF: %v", err)
 	}
 	var decoded struct {
@@ -103,7 +103,7 @@ func TestWriteSARIFOutput(t *testing.T) {
 	if decoded.Schema != "https://json.schemastore.org/sarif-2.1.0.json" || decoded.Version != "2.1.0" {
 		t.Fatalf("unexpected header: %+v", decoded)
 	}
-	if len(decoded.Runs) != 1 || decoded.Runs[0].Tool.Driver.Name != "Phantm" || decoded.Runs[0].Tool.Driver.Version != "2.0.1" {
+	if len(decoded.Runs) != 1 || decoded.Runs[0].Tool.Driver.Name != "Phantm" || decoded.Runs[0].Tool.Driver.Version != "2.1.0" {
 		t.Fatalf("unexpected driver: %+v", decoded.Runs)
 	}
 	if len(decoded.Runs[0].Tool.Driver.Rules) != 3 {

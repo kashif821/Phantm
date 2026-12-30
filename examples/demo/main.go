@@ -27,10 +27,10 @@ import (
 	"github.com/kashif821/phantm/internal/ui"
 )
 
-//go:embed testdata/app/*.go
+//go:embed testdata/app/*
 var sampleFS embed.FS
 
-var blockLineRE = regexp.MustCompile(`File: handler\.go line (\d+) in `)
+var blockLineRE = regexp.MustCompile(`File: ([^\s]+) line (\d+) in `)
 
 func main() {
 	if err := run(context.Background(), os.Stdout, os.Stderr); err != nil {
@@ -65,14 +65,24 @@ func run(ctx context.Context, out, errOut io.Writer) error {
 	fmt.Fprintln(out, "No network calls, no API keys, temporary SQLite database.")
 	fmt.Fprintln(out)
 
-	handlerPath := filepath.Join(workspace, "handler.go")
-	blocks, err := scan.ExtractRiskyBlocksChecked(handlerPath)
+	sourceFiles, err := scan.CollectSourceFiles(workspace)
 	if err != nil {
-		return fmt.Errorf("extract demo blocks: %w", err)
+		return fmt.Errorf("collect demo source files: %w", err)
 	}
-	fmt.Fprintf(out, "Tier 1 AST extraction: handler.go (%d risky blocks)\n", len(blocks))
-	for _, block := range blocks {
-		fmt.Fprintf(out, "  handler.go:%d in %s: %s\n", block.Line, block.Enclosing, oneLine(block.Snippet))
+	for _, sourcePath := range sourceFiles {
+		blocks, err := scan.ExtractRiskyBlocksChecked(sourcePath)
+		if err != nil {
+			return fmt.Errorf("extract demo blocks from %s: %w", filepath.Base(sourcePath), err)
+		}
+		relPath, err := filepath.Rel(workspace, sourcePath)
+		if err != nil {
+			return fmt.Errorf("relative demo path: %w", err)
+		}
+		relPath = filepath.ToSlash(relPath)
+		fmt.Fprintf(out, "Tier 1 AST extraction: %s (%d risky blocks)\n", relPath, len(blocks))
+		for _, block := range blocks {
+			fmt.Fprintf(out, "  %s:%d in %s: %s\n", relPath, block.Line, block.Enclosing, oneLine(block.Snippet))
+		}
 	}
 	fmt.Fprintln(out)
 
@@ -158,40 +168,77 @@ func seedIntelCache(store *storage.Store) error {
 }
 
 type offlineLLM struct {
-	mu     sync.Mutex
-	prompt string
-	calls  int
+	mu      sync.Mutex
+	prompts []string
+	calls   int
 }
 
 func (o *offlineLLM) Complete(_ context.Context, _, userPrompt, _ string) (string, error) {
 	o.mu.Lock()
 	o.calls++
-	o.prompt = userPrompt
+	o.prompts = append(o.prompts, userPrompt)
 	o.mu.Unlock()
 
 	matches := blockLineRE.FindAllStringSubmatch(userPrompt, -1)
 	if len(matches) == 0 {
 		return "[]", nil
 	}
-	firstLine, _ := strconv.Atoi(matches[0][1])
-	findings := []map[string]any{{
-		"severity":    "HIGH",
-		"type":        "command injection",
-		"description": "User input reaches a shell command executed through exec.Command",
-		"line":        firstLine,
-		"confidence":  "high",
-		"fix":         "Avoid invoking a shell; pass fixed arguments and validate the account ID.",
-	}}
-	if len(matches) > 1 {
-		secondLine, _ := strconv.Atoi(matches[1][1])
-		findings = append(findings, map[string]any{
-			"severity":    "MEDIUM",
-			"type":        "unvalidated outbound request",
-			"description": "Outbound HTTP destination is not checked against an allowlist",
-			"line":        secondLine,
-			"confidence":  "medium",
-			"fix":         "Validate the destination host before issuing the request.",
-		})
+	findings := make([]map[string]any, 0, len(matches))
+	for i, match := range matches {
+		file := match[1]
+		line, _ := strconv.Atoi(match[2])
+		switch filepath.Ext(file) {
+		case ".go":
+			if i == 0 {
+				findings = append(findings, map[string]any{
+					"severity":    "HIGH",
+					"type":        "command injection",
+					"description": "User input reaches a shell command executed through exec.Command",
+					"line":        line,
+					"confidence":  "high",
+					"fix":         "Avoid invoking a shell; pass fixed arguments and validate the account ID.",
+					"evidence":    "exec.Command(\"sh\", \"-c\", ...)",
+				})
+			} else if i == 1 {
+				findings = append(findings, map[string]any{
+					"severity":    "MEDIUM",
+					"type":        "unvalidated outbound request",
+					"description": "Outbound HTTP destination is not checked against an allowlist",
+					"line":        line,
+					"confidence":  "medium",
+					"fix":         "Validate the destination host before issuing the request.",
+					"evidence":    "http.Get(\"https://updates.example.test/check\")",
+				})
+			}
+		case ".py":
+			findings = append(findings, map[string]any{
+				"severity":    "HIGH",
+				"type":        "command injection",
+				"description": "Python code passes input to os.system, invoking a shell",
+				"line":        line,
+				"confidence":  "high",
+				"fix":         "Use subprocess.run([cmd], shell=False) with an allowlist of executable paths.",
+				"evidence":    "os.system(cmd)",
+			})
+		case ".js":
+			findings = append(findings, map[string]any{
+				"severity":    "HIGH",
+				"type":        "command injection",
+				"description": "JavaScript code passes input to child_process.exec",
+				"line":        line,
+				"confidence":  "high",
+				"fix":         "Use execFile with fixed arguments and validate input instead of spawning a shell.",
+				"evidence":    "cp.exec(input)",
+			})
+		default:
+			findings = append(findings, map[string]any{
+				"severity":    "MEDIUM",
+				"type":        "risky sink",
+				"description": "Untrusted input reaches a risky sink",
+				"line":        line,
+				"confidence":  "medium",
+			})
+		}
 	}
 	encoded, err := json.Marshal(findings)
 	if err != nil {
@@ -203,7 +250,13 @@ func (o *offlineLLM) Complete(_ context.Context, _, userPrompt, _ string) (strin
 func (o *offlineLLM) Snapshot() (string, int) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
-	return o.prompt, o.calls
+	best := ""
+	for _, prompt := range o.prompts {
+		if len(prompt) > len(best) {
+			best = prompt
+		}
+	}
+	return best, o.calls
 }
 
 func threatIntelSection(prompt string) string {

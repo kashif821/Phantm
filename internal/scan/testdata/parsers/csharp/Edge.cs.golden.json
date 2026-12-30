@@ -1,0 +1,58 @@
+[
+  {
+    "line": 11,
+    "start_line": 11,
+    "end_line": 11,
+    "enclosing": "Run",
+    "snippet": "MyProc.Start(cmd)"
+  },
+  {
+    "line": 12,
+    "start_line": 12,
+    "end_line": 12,
+    "enclosing": "Run",
+    "snippet": "Process.Start(cmd)"
+  },
+  {
+    "line": 13,
+    "start_line": 13,
+    "end_line": 13,
+    "enclosing": "Run",
+    "snippet": "Start(cmd)"
+  },
+  {
+    "line": 14,
+    "start_line": 14,
+    "end_line": 14,
+    "enclosing": "Run",
+    "snippet": "new BinaryFormatter().Deserialize(stream)"
+  },
+  {
+    "line": 15,
+    "start_line": 15,
+    "end_line": 15,
+    "enclosing": "Run",
+    "snippet": "File.Delete(cmd)"
+  },
+  {
+    "line": 18,
+    "start_line": 18,
+    "end_line": 18,
+    "enclosing": "Run",
+    "snippet": "client.GetAsync(url)"
+  },
+  {
+    "line": 19,
+    "start_line": 19,
+    "end_line": 19,
+    "enclosing": "Run",
+    "snippet": "new HttpClient().GetAsync(url)"
+  },
+  {
+    "line": 20,
+    "start_line": 20,
+    "end_line": 20,
+    "enclosing": "Run",
+    "snippet": "System.IO.File.Delete(cmd)"
+  }
+]

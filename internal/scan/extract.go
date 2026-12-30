@@ -31,6 +31,12 @@ func ExtractRiskyBlocks(filePath string) []Block {
 }
 
 func ExtractRiskyBlocksChecked(filePath string) ([]Block, error) {
+	return ExtractRiskyBlocksCheckedWithRules(filePath, nil)
+}
+
+// ExtractRiskyBlocksCheckedWithRules extracts risky blocks using the supplied
+// rule book. A nil rule book uses the built-in rules.
+func ExtractRiskyBlocksCheckedWithRules(filePath string, rules *policy.RuleBook) ([]Block, error) {
 	info, err := os.Lstat(filePath)
 	if err != nil {
 		return nil, fmt.Errorf("inspect file: %w", err)
@@ -46,12 +52,16 @@ func ExtractRiskyBlocksChecked(filePath string) ([]Block, error) {
 		return nil, fmt.Errorf("read source: %w", err)
 	}
 	if language, ok := policy.LanguageForPath(filePath); ok && language.ID != "go" {
-		return extractNonGoBlocks(filePath, source, language), nil
+		return extractNonGoBlocksWithRules(filePath, source, language, rules), nil
 	}
-	return extractGoBlocks(filePath, source), nil
+	return extractGoBlocksWithRules(filePath, source, rules), nil
 }
 
 func extractGoBlocks(filePath string, source []byte) []Block {
+	return extractGoBlocksWithRules(filePath, source, nil)
+}
+
+func extractGoBlocksWithRules(filePath string, source []byte, rules *policy.RuleBook) []Block {
 	fset := token.NewFileSet()
 	tree, err := parser.ParseFile(fset, filePath, source, parser.SkipObjectResolution)
 	if err != nil {
@@ -66,15 +76,14 @@ func extractGoBlocks(filePath string, source []byte) []Block {
 			return true
 		}
 		fullName := resolveCallName(call.Fun, aliases)
-		if !policy.IsRiskyCall(fullName) {
-			return true
-		}
-
 		start := fset.Position(call.Pos())
 		end := fset.Position(call.End())
 		snippet := ""
 		if start.Offset >= 0 && end.Offset >= start.Offset && end.Offset <= len(source) {
 			snippet = string(source[start.Offset:end.Offset])
+		}
+		if !matchGoCall(rules, fullName, selectorChain(call.Fun), snippet) {
+			return true
 		}
 		blocks = append(blocks, Block{
 			File:      filePath,
@@ -87,6 +96,21 @@ func extractGoBlocks(filePath string, source []byte) []Block {
 		return true
 	})
 	return blocks
+}
+
+func matchGoCall(rules *policy.RuleBook, fullName string, chain []string, snippet string) bool {
+	if rules == nil {
+		return policy.IsRiskyCall(fullName)
+	}
+	if matched, _ := rules.MatchCall("go", fullName, snippet, true); matched {
+		return true
+	}
+	if raw := strings.Join(chain, "."); raw != "" && raw != fullName {
+		if matched, _ := rules.MatchCall("go", raw, snippet, true); matched {
+			return true
+		}
+	}
+	return false
 }
 
 func importAliases(file *ast.File) map[string]string {

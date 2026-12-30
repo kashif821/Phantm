@@ -8,11 +8,14 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"strings"
 	"sync"
+	"time"
 
 	"github.com/kashif821/phantm/internal/config"
 	"github.com/kashif821/phantm/internal/intel"
 	"github.com/kashif821/phantm/internal/llm"
+	"github.com/kashif821/phantm/internal/policy"
 	"github.com/kashif821/phantm/internal/storage"
 	"github.com/kashif821/phantm/internal/ui"
 )
@@ -30,13 +33,22 @@ type Completer interface {
 }
 
 type Options struct {
-	Target     string
-	WorkDir    string
-	Store      *storage.Store
-	Settings   config.Settings
-	LLM        Completer
-	Out        *ui.Printer
-	MaxWorkers int
+	Target            string
+	WorkDir           string
+	Store             *storage.Store
+	Settings          config.Settings
+	LLM               Completer
+	Out               *ui.Printer
+	MaxWorkers        int
+	FileFilter        FileFilter
+	Rules             *policy.RuleBook
+	BaselinePath      string
+	FailOn            string
+	MinConfidence     string
+	OnlyFiles         []string
+	PromptTokenBudget int
+	CacheResponses    bool
+	CacheTTL          time.Duration
 }
 
 type FileAuditError struct {
@@ -55,6 +67,9 @@ type Result struct {
 	SnippetBytes         int
 	PromptBytes          int
 	LLMFailures          []FileAuditError
+	BaselineSuppressed   int
+	PromptChunks         int
+	LLMCacheHits         int
 	ExitCode             int
 }
 
@@ -66,6 +81,14 @@ type riskyFile struct {
 type auditOutcome struct {
 	findings []llm.Finding
 	err      error
+	cacheHit bool
+}
+
+type auditTask struct {
+	rel      string
+	blocks   []Block
+	prompt   string
+	cacheKey string
 }
 
 func ExitCodeForError(err error) int {
@@ -80,6 +103,7 @@ func ExitCodeForError(err error) int {
 		errors.Is(err, storage.ErrUnauthorizedOwner):
 		return ExitSecurity
 	case errors.Is(err, ErrInvalidTarget),
+		errors.Is(err, ErrInvalidConfig),
 		errors.Is(err, llm.ErrMissingAPIKey),
 		errors.Is(err, llm.ErrMalformedModel),
 		errors.Is(err, llm.ErrUntrustedProvider):
@@ -108,6 +132,24 @@ func Run(ctx context.Context, opts Options) (*Result, error) {
 		opts.Out = &ui.Printer{}
 	}
 	workers := effectiveWorkers(opts.MaxWorkers)
+	failOn, err := NormalizeFailOn(opts.FailOn)
+	if err != nil {
+		return nil, err
+	}
+	minConfidence, err := NormalizeMinConfidence(opts.MinConfidence)
+	if err != nil {
+		return nil, err
+	}
+	if err := opts.FileFilter.Validate(); err != nil {
+		return nil, fmt.Errorf("%w: %v", ErrInvalidConfig, err)
+	}
+	var baseline *Baseline
+	if opts.BaselinePath != "" {
+		baseline, err = LoadBaseline(opts.BaselinePath)
+		if err != nil {
+			return nil, fmt.Errorf("%w: %v", ErrInvalidConfig, err)
+		}
+	}
 
 	target, err := ResolveTarget(opts.Target, opts.WorkDir)
 	if err != nil {
@@ -116,20 +158,35 @@ func Run(ctx context.Context, opts Options) (*Result, error) {
 	if target.IsDir {
 		opts.Out.Info("Indexing directory: %s/", filepath.Base(target.Path))
 	}
-	files, err := FilesForTarget(target)
+	files, err := FilesForTargetWithFilter(target, opts.FileFilter)
 	if err != nil {
 		return nil, fmt.Errorf("collect files: %w", err)
+	}
+	base := target.Path
+	if !target.IsDir {
+		base = filepath.Dir(target.Path)
+	}
+	if len(opts.OnlyFiles) > 0 {
+		allowed := make(map[string]struct{}, len(opts.OnlyFiles))
+		for _, file := range opts.OnlyFiles {
+			file = strings.TrimPrefix(filepath.ToSlash(filepath.Clean(file)), "./")
+			if file != "" && file != "." {
+				allowed[file] = struct{}{}
+			}
+		}
+		filtered := files[:0]
+		for _, file := range files {
+			if _, ok := allowed[relativePath(base, file)]; ok {
+				filtered = append(filtered, file)
+			}
+		}
+		files = filtered
 	}
 	if len(files) == 0 {
 		opts.Out.Warning("No scannable Go code found in %s (or other supported source languages)", filepath.Base(target.Path))
 		return &Result{Target: target.Path, ExitCode: ExitClean}, nil
 	}
 	opts.Out.Info("Found %d valid file(s). Starting 3-tier audit...", len(files))
-
-	base := target.Path
-	if !target.IsDir {
-		base = filepath.Dir(target.Path)
-	}
 	sourceBytes := 0
 	for _, file := range files {
 		if info, statErr := os.Stat(file); statErr == nil {
@@ -140,7 +197,7 @@ func Run(ctx context.Context, opts Options) (*Result, error) {
 	blocksByFile := make([][]Block, len(files))
 	extractErrs := make([]error, len(files))
 	runPool(len(files), workers, func(i int) {
-		blocksByFile[i], extractErrs[i] = ExtractRiskyBlocksChecked(files[i])
+		blocksByFile[i], extractErrs[i] = ExtractRiskyBlocksCheckedWithRules(files[i], opts.Rules)
 	})
 
 	var riskyFiles []riskyFile
@@ -209,41 +266,81 @@ func Run(ctx context.Context, opts Options) (*Result, error) {
 		model = config.DefaultModel
 	}
 
-	prompts := make([]string, len(riskyFiles))
-	for i, rf := range riskyFiles {
-		prompts[i] = buildUserPrompt(threatContext, rf.blocks, rf.rel)
-		result.PromptBytes += len(systemPrompt) + len(prompts[i])
+	var tasks []auditTask
+	for _, rf := range riskyFiles {
+		blocks := dedupeSnippetBlocks(rf.blocks)
+		for _, chunk := range buildPromptChunks(threatContext, blocks, rf.rel, opts.PromptTokenBudget) {
+			result.PromptBytes += len(systemPrompt) + len(chunk.prompt)
+			tasks = append(tasks, auditTask{
+				rel:      rf.rel,
+				blocks:   chunk.blocks,
+				prompt:   chunk.prompt,
+				cacheKey: promptCacheKey(model, chunk.blocks),
+			})
+		}
+	}
+	result.PromptChunks = len(tasks)
+	cacheTTL := opts.CacheTTL
+	if cacheTTL <= 0 {
+		cacheTTL = 24 * time.Hour
 	}
 
-	outcomes := make([]auditOutcome, len(riskyFiles))
-	runPool(len(riskyFiles), workers, func(i int) {
-		raw, err := completer.Complete(ctx, systemPrompt, prompts[i], model)
-		if err != nil {
-			outcomes[i].err = err
-			return
+	outcomes := make([]auditOutcome, len(tasks))
+	runPool(len(tasks), workers, func(i int) {
+		task := tasks[i]
+		raw := ""
+		if opts.CacheResponses && opts.Store != nil {
+			if cached, ok, cacheErr := opts.Store.GetLLMCache(task.cacheKey, cacheTTL); cacheErr == nil && ok {
+				raw = cached
+				outcomes[i].cacheHit = true
+			}
 		}
-		findings, err := llm.ParseFindings(raw, riskyFiles[i].rel)
+		if raw == "" {
+			var err error
+			raw, err = completer.Complete(ctx, systemPrompt, task.prompt, model)
+			if err != nil {
+				outcomes[i].err = err
+				return
+			}
+		}
+		findings, err := llm.ParseFindings(raw, task.rel)
 		if err != nil {
 			outcomes[i].err = fmt.Errorf("parse LLM findings: %w", err)
 			return
+		}
+		if opts.CacheResponses && opts.Store != nil && !outcomes[i].cacheHit {
+			_ = opts.Store.SetLLMCache(task.cacheKey, raw)
 		}
 		outcomes[i].findings = findings
 	})
 
 	for i, outcome := range outcomes {
+		if outcome.cacheHit {
+			result.LLMCacheHits++
+		}
 		if outcome.err != nil {
 			result.LLMFailures = append(result.LLMFailures, FileAuditError{
-				File: riskyFiles[i].rel,
+				File: tasks[i].rel,
 				Err:  outcome.err,
 			})
-			opts.Out.Warning("LLM error for %s: %v", riskyFiles[i].rel, outcome.err)
+			opts.Out.Warning("LLM error for %s: %v", tasks[i].rel, outcome.err)
+			continue
+		}
+		if baseline != nil {
+			for _, finding := range outcome.findings {
+				if baseline.Match(finding) {
+					result.BaselineSuppressed++
+					continue
+				}
+				result.Findings = append(result.Findings, finding)
+			}
 			continue
 		}
 		result.Findings = append(result.Findings, outcome.findings...)
 	}
 
 	result.ExitCode = ExitClean
-	if len(result.Findings) > 0 {
+	if HasFailingFinding(result.Findings, failOn, minConfidence) {
 		result.ExitCode = ExitFindings
 	} else if len(result.LLMFailures) > 0 {
 		result.ExitCode = ExitLLMFailure

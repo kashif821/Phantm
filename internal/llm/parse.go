@@ -18,6 +18,7 @@ type Finding struct {
 	Description string `json:"description"`
 	Confidence  string `json:"confidence,omitempty"`
 	Fix         string `json:"fix,omitempty"`
+	Evidence    string `json:"evidence,omitempty"`
 }
 
 // ParseFindings extracts the first JSON array from an LLM response and validates findings.
@@ -77,6 +78,7 @@ func findingFromMap(item map[string]any, relPath string) (Finding, bool) {
 		Description: stringField(item, "description"),
 		Confidence:  stringField(item, "confidence"),
 		Fix:         stringField(item, "fix"),
+		Evidence:    stringField(item, "evidence"),
 		Line:        intField(item["line"]),
 	}
 	if finding.Type == "" {

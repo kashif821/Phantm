@@ -1,0 +1,51 @@
+[
+  {
+    "line": 6,
+    "start_line": 6,
+    "end_line": 6,
+    "enclosing": "run",
+    "snippet": "runCommand(input)"
+  },
+  {
+    "line": 7,
+    "start_line": 7,
+    "end_line": 7,
+    "enclosing": "run",
+    "snippet": "spawn(input)"
+  },
+  {
+    "line": 9,
+    "start_line": 9,
+    "end_line": 9,
+    "enclosing": "run",
+    "snippet": "eval(input)"
+  },
+  {
+    "line": 10,
+    "start_line": 10,
+    "end_line": 10,
+    "enclosing": "run",
+    "snippet": "fetch(url)"
+  },
+  {
+    "line": 11,
+    "start_line": 11,
+    "end_line": 11,
+    "enclosing": "run",
+    "snippet": "document.write(input)"
+  },
+  {
+    "line": 12,
+    "start_line": 12,
+    "end_line": 12,
+    "enclosing": "run",
+    "snippet": "new Function('return 1')"
+  },
+  {
+    "line": 13,
+    "start_line": 13,
+    "end_line": 13,
+    "enclosing": "run",
+    "snippet": "fsP.writeFile(url, input)"
+  }
+]

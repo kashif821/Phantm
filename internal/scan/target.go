@@ -77,10 +77,22 @@ func ResolveTarget(raw, workDir string) (TargetInfo, error) {
 
 // FilesForTarget returns eligible source files for a validated target.
 func FilesForTarget(target TargetInfo) ([]string, error) {
-	if target.IsDir {
-		return CollectSourceFiles(target.Path)
+	return FilesForTargetWithFilter(target, FileFilter{})
+}
+
+// FilesForTargetWithFilter returns eligible source files matching filter.
+func FilesForTargetWithFilter(target TargetInfo, filter FileFilter) ([]string, error) {
+	if err := filter.Validate(); err != nil {
+		return nil, err
 	}
-	if _, ok := policy.LanguageForPath(target.Path); !ok {
+	if target.IsDir {
+		return CollectSourceFilesFiltered(target.Path, filter)
+	}
+	language, ok := policy.LanguageForPath(target.Path)
+	if !ok || !filter.AllowsLanguage(language.ID) {
+		return nil, nil
+	}
+	if !filter.AllowsPath(filepath.Base(target.Path)) {
 		return nil, nil
 	}
 	if target.Size < policy.MinFileSize || target.Size > policy.MaxFileSize {

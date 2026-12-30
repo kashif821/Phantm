@@ -1,0 +1,9 @@
+[
+  {
+    "line": 2,
+    "start_line": 2,
+    "end_line": 2,
+    "enclosing": "Panel",
+    "snippet": "dangerouslySetInnerHTML={{ __html: html }}"
+  }
+]

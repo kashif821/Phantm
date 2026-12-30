@@ -252,3 +252,27 @@ func TestDatabasePermissions(t *testing.T) {
 		t.Fatalf("expected not-exist error, got %v", err)
 	}
 }
+
+func TestLLMCacheRoundTripAndExpiry(t *testing.T) {
+	store, err := Open(filepath.Join(t.TempDir(), "phantm.db"))
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	defer store.Close()
+	if err := store.SetLLMCache("key", `[{"severity":"HIGH"}]`); err != nil {
+		t.Fatalf("SetLLMCache: %v", err)
+	}
+	got, ok, err := store.GetLLMCache("key", time.Hour)
+	if err != nil || !ok || got != `[{"severity":"HIGH"}]` {
+		t.Fatalf("GetLLMCache = %q, %v, %v", got, ok, err)
+	}
+	if _, ok, err := store.GetLLMCache("missing", time.Hour); err != nil || ok {
+		t.Fatalf("missing cache = ok:%v err:%v", ok, err)
+	}
+	if _, err := store.db.Exec("UPDATE llm_cache SET timestamp = ? WHERE cache_key = ?", time.Now().Add(-48*time.Hour).UTC().Format(time.RFC3339Nano), "key"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok, err := store.GetLLMCache("key", time.Hour); err != nil || ok {
+		t.Fatalf("expired cache = ok:%v err:%v", ok, err)
+	}
+}

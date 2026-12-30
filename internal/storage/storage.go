@@ -44,6 +44,12 @@ CREATE TABLE IF NOT EXISTS intel_cache (
 	result TEXT NOT NULL,
 	timestamp TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS llm_cache (
+	cache_key TEXT PRIMARY KEY,
+	response TEXT NOT NULL,
+	timestamp TEXT NOT NULL
+);
 `
 
 func OpenDefault() (*Store, error) {

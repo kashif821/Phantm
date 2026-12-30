@@ -124,3 +124,24 @@ func TestScanBaselineUpdateAndSuppress(t *testing.T) {
 		t.Fatalf("missing baseline: code=%d err=%q", code, errOut)
 	}
 }
+
+func TestScanUsesConfiguredLLMCache(t *testing.T) {
+	_, workspace := newCLIEnv(t)
+	writeWorkspaceFile(t, workspace, ".phantm.toml", "[llm]\ncache = true\ncache_ttl_hours = 1\n")
+	writeWorkspaceFile(t, workspace, "main.go", riskyMain)
+	var calls atomic.Int32
+	server := newMockLLMServer(t, `[{"severity":"HIGH","type":"command injection","description":"unsafe exec","line":6,"confidence":"high"}]`, &calls)
+	defer server.Close()
+	t.Setenv("NVIDIA_NIM_API_KEY", "test-key")
+	t.Setenv("NVIDIA_NIM_BASE_URL", server.URL+"/v1")
+
+	for run := 1; run <= 2; run++ {
+		code, out, errOut := runCLI(t, "scan", "main.go")
+		if code != 1 || errOut != "" || !strings.Contains(out, "Detected 1 vulnerability") {
+			t.Fatalf("run %d: code=%d err=%q\n%s", run, code, errOut, out)
+		}
+	}
+	if calls.Load() != 1 {
+		t.Fatalf("LLM calls = %d, want 1 due to cache", calls.Load())
+	}
+}

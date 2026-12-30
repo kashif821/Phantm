@@ -12,7 +12,7 @@ import (
 	"github.com/kashif821/phantm/internal/scan"
 )
 
-var Version = "0.2.0-alpha"
+var Version = "2.0.1"
 
 func NewRootCommand(out, errOut io.Writer) *cobra.Command {
 	cmd := &cobra.Command{
@@ -37,6 +37,7 @@ func NewRootCommand(out, errOut io.Writer) *cobra.Command {
 
 	cmd.AddCommand(config.NewCommand(out))
 	cmd.AddCommand(newScanCommand(out, errOut))
+	cmd.AddCommand(newDiffCommand(out, errOut))
 	cmd.AddCommand(newReportCommand(out))
 	setOutputs(cmd, out, errOut)
 	return cmd

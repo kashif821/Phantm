@@ -21,6 +21,7 @@ type scanFlags struct {
 	updateBaseline bool
 	failOn         string
 	minConfidence  string
+	format         string
 }
 
 func (f *scanFlags) register(cmd *cobra.Command) {
@@ -29,6 +30,7 @@ func (f *scanFlags) register(cmd *cobra.Command) {
 	cmd.Flags().BoolVar(&f.updateBaseline, "update-baseline", false, "Write current findings to the baseline file and exit clean")
 	cmd.Flags().StringVar(&f.failOn, "fail-on", "", "Minimum severity that fails CI: CRITICAL, HIGH, MEDIUM, LOW, or NONE")
 	cmd.Flags().StringVar(&f.minConfidence, "min-confidence", "", "Minimum finding confidence for CI failure: HIGH, MEDIUM, or LOW")
+	cmd.Flags().StringVar(&f.format, "format", "text", "Output format: text, json, or sarif")
 }
 
 func newScanCommand(out, errOut io.Writer) *cobra.Command {
@@ -51,7 +53,10 @@ func newScanCommand(out, errOut io.Writer) *cobra.Command {
 }
 
 func executeScan(cmd *cobra.Command, out, errOut io.Writer, target string, flags *scanFlags, onlyFiles []string) error {
-	_ = onlyFiles
+	format, err := scan.NormalizeFormat(flags.format)
+	if err != nil {
+		return configError(err)
+	}
 	workDir, err := os.Getwd()
 	if err != nil {
 		return configError(fmt.Errorf("resolve workspace: %w", err))
@@ -110,16 +115,23 @@ func executeScan(cmd *cobra.Command, out, errOut io.Writer, target string, flags
 		Languages:         project.Languages,
 		DisabledLanguages: project.DisabledLanguages,
 	}
+	progressOut := out
+	if format != scan.FormatText {
+		progressOut = errOut
+	}
 	opts := scan.Options{
-		Target:        target,
-		WorkDir:       workDir,
-		Store:         store,
-		Settings:      settings,
-		Out:           ui.New(out, errOut),
-		FileFilter:    filter,
-		Rules:         ruleBook,
-		FailOn:        failOn,
-		MinConfidence: minConfidence,
+		Target:         target,
+		WorkDir:        workDir,
+		Store:          store,
+		Settings:       settings,
+		Out:            ui.New(progressOut, errOut),
+		FileFilter:     filter,
+		Rules:          ruleBook,
+		FailOn:         failOn,
+		MinConfidence:  minConfidence,
+		OnlyFiles:      onlyFiles,
+		CacheResponses: project.LLMCache,
+		CacheTTL:       project.LLMCacheTTL,
 	}
 	if !flags.updateBaseline {
 		opts.BaselinePath = baselinePath
@@ -135,6 +147,16 @@ func executeScan(cmd *cobra.Command, out, errOut io.Writer, target string, flags
 		}
 		fmt.Fprintf(out, "Wrote baseline with %d finding(s) to %s\n", len(result.Findings), displayPath(workDir, baselinePath))
 		return nil
+	}
+	switch format {
+	case scan.FormatJSON:
+		if err := scan.WriteJSON(out, result); err != nil {
+			return &ExitError{Code: scan.ExitSecurity, Err: err}
+		}
+	case scan.FormatSARIF:
+		if err := scan.WriteSARIF(out, result, Version); err != nil {
+			return &ExitError{Code: scan.ExitSecurity, Err: err}
+		}
 	}
 	if result.ExitCode != scan.ExitClean {
 		return &ExitError{Code: result.ExitCode}

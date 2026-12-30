@@ -231,6 +231,50 @@ func (s *Store) SetIntelCache(artifactID, artifactType string, result map[string
 	return err
 }
 
+// GetLLMCache returns a cached raw LLM response when it exists and has not
+// exceeded ttl. Expired or malformed entries are removed.
+func (s *Store) GetLLMCache(key string, ttl time.Duration) (string, bool, error) {
+	var response string
+	var timestamp string
+	err := s.db.QueryRow(
+		"SELECT response, timestamp FROM llm_cache WHERE cache_key = ?",
+		key,
+	).Scan(&response, &timestamp)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	cachedAt, err := parseTimestamp(timestamp)
+	if err != nil {
+		if _, deleteErr := s.db.Exec("DELETE FROM llm_cache WHERE cache_key = ?", key); deleteErr != nil {
+			return "", false, deleteErr
+		}
+		return "", false, nil
+	}
+	if ttl <= 0 || time.Since(cachedAt) > ttl {
+		if _, err := s.db.Exec("DELETE FROM llm_cache WHERE cache_key = ?", key); err != nil {
+			return "", false, err
+		}
+		return "", false, nil
+	}
+	return response, true, nil
+}
+
+// SetLLMCache stores a raw LLM response keyed by its snippet/model hash.
+func (s *Store) SetLLMCache(key, response string) error {
+	_, err := s.db.Exec(
+		`INSERT INTO llm_cache (cache_key, response, timestamp)
+		 VALUES (?, ?, ?)
+		 ON CONFLICT(cache_key) DO UPDATE SET
+		   response = excluded.response,
+		   timestamp = excluded.timestamp`,
+		key, response, time.Now().UTC().Format(time.RFC3339Nano),
+	)
+	return err
+}
+
 func parseTimestamp(value string) (time.Time, error) {
 	if parsed, err := time.Parse(time.RFC3339Nano, value); err == nil {
 		return parsed, nil
